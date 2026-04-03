@@ -1,0 +1,20 @@
+# ESP-IDF Build Artifacts
+build/
+sdkconfig
+sdkconfig.old
+
+# Python and Virtual Environments
+**/__pycache__/
+.espressif/
+python_env/
+
+# Managed Components (if using IDF Component Manager)
+managed_components/
+dependencies.lock
+
+# IDE - CMake/clangd
+cmake-build-*/
+.cache/
+
+# Unit Testing artifacts
+/test_build/

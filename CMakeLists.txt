@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS TRUE CACHE BOOL "Suppress dev warnings" FORCE)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+idf_build_set_property(MINIMAL_BUILD ON)
+project(air_quality_meter)

@@ -1,0 +1,23 @@
+{
+  "cmake.environment": {
+    "IDF_PATH": "/Users/chenzhuoyu/.espressif/v6.0/esp-idf",
+    "IDF_TOOLCHAIN": "clang"
+  },
+  "idf.currentSetup": "/Users/chenzhuoyu/.espressif/v6.0/esp-idf",
+  "idf.customExtraVars": {
+    "IDF_TOOLCHAIN": "clang",
+    "OPENOCD_USB_ADAPTER_LOCATION": "20-4.1",
+    "IDF_TARGET": "esp32c3"
+  },
+  "clangd.path": "/Users/chenzhuoyu/.espressif/tools/esp-clang/esp-20.1.1_20250829/esp-clang/bin/clangd",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**",
+    "--compile-commands-dir=/Users/chenzhuoyu/Sources/air-quality-meter/build"
+  ],
+  "idf.openOcdConfigs": [
+    "board/esp32c3-builtin.cfg"
+  ],
+  "idf.port": "/dev/tty.usbmodem144101",
+  "idf.flashType": "UART"
+}
