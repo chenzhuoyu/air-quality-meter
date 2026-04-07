@@ -1,14 +1,19 @@
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/unistd.h>
 
 #include "driver/uart.h"
-#include "esp_err.h"
-#include "esp_log.h"
-#include "esp_log_timestamp.h"
-#include "hal/uart_types.h"
-#include "portmacro.h"
-#include "soc/clk_tree_defs.h"
+#include "freertos/FreeRTOS.h"
+#include "lvgl.h"
+
+#include "display.h"
+#include "misc/lv_color.h"
+
+LV_FONT_DECLARE(unscii_16_full)
+
+static volatile int _co2_ppm = 0;
+static volatile int _temperature = 0;
 
 static void uart0_init() {
     const uart_config_t uart = {
@@ -76,25 +81,80 @@ static bool mhz19_disable_abc() {
     return mhz19_exchange(buf);
 }
 
-void app_main() {
-    ESP_LOGI("main", "Initializing ...");
-    uart0_init();
+static const lv_color_t CO2_COLORS[] = {
+    LV_COLOR_MAKE(0x00, 0xff, 0x00),    // 0 ~ 700 ppm
+    LV_COLOR_MAKE(0xaa, 0xff, 0x00),    // 700 ~ 1000 ppm
+    LV_COLOR_MAKE(0xff, 0xff, 0x00),    // 1000 ~ 1500 ppm
+    LV_COLOR_MAKE(0xff, 0xa6, 0x00),    // 1500 ~ 2000 ppm
+    LV_COLOR_MAKE(0xff, 0x00, 0x00),    // > 2000 ppm
+};
 
-    /* wait for sensor to ready */
-    while (!mhz19_disable_abc()) {
-        ESP_LOGI("main", "Sensor is not ready yet, try again later");
-        usleep(1000000);
-    }
+static inline int co2_to_color_index(int ppm) {
+    if (ppm <=  700) return 0;
+    if (ppm <= 1000) return 1;
+    if (ppm <= 1500) return 2;
+    if (ppm <= 2000) return 3;
+    return 4;
+}
+
+static void gui_task(void *) {
+    lv_obj_t *co2_ppm = lv_label_create(lv_screen_active());
+    lv_obj_t *co2_title = lv_label_create(lv_screen_active());
+    lv_obj_t *temp_value = lv_label_create(lv_screen_active());
+    lv_obj_t *temp_title = lv_label_create(lv_screen_active());
+
+    /* label for CO2 title */
+    lv_obj_set_style_text_color(co2_title, lv_color_white(), 0);
+    lv_obj_set_style_text_font(co2_title, &lv_font_unscii_8, 0);
+    lv_label_set_text_static(co2_title, "CO2 ppm");
+    lv_obj_align(co2_title, LV_ALIGN_CENTER, 0, -40);
+
+    /* label for CO2 PPM */
+    lv_obj_set_style_text_font(co2_ppm, &lv_font_unscii_16, 0);
+    lv_obj_align(co2_ppm, LV_ALIGN_CENTER, 0, -20);
+
+    /* label for temperature title */
+    lv_obj_set_style_text_color(temp_title, lv_color_white(), 0);
+    lv_obj_set_style_text_font(temp_title, &lv_font_unscii_8, 0);
+    lv_label_set_text_static(temp_title, "Temperature");
+    lv_obj_align(temp_title, LV_ALIGN_CENTER, 0, 10);
+
+    /* label for temperature value */
+    lv_obj_set_style_text_color(temp_value, lv_color_white(), 0);
+    lv_obj_set_style_text_font(temp_value, &unscii_16_full, 0);
+    lv_obj_align(temp_value, LV_ALIGN_CENTER, 0, 30);
 
     /* main event loop */
-    for (;;) {
-        int co2, temp;
-        double time = (double)esp_log_timestamp() / 1000.0;
-        if (mhz19_read_all(&co2, &temp)) {
-            printf("[%.2f] CO2: %d ppm, temperature: %d °C\n", time, co2, temp);
-        } else {
-            printf("[%.2f] CO2: ? ppm, temperature: ? °C\n", time);
-        }
-        usleep(1000000);
+    for (;; usleep(33000)) {
+        lv_color_t co2_color = CO2_COLORS[co2_to_color_index(_co2_ppm)];
+        lv_obj_set_style_text_color(co2_ppm, co2_color, 0);
+        lv_label_set_text_fmt(co2_ppm, "%d", _co2_ppm);
+        lv_label_set_text_fmt(temp_value, "%d°C", _temperature);
     }
+}
+
+static void sensor_task(void *) {
+    for (;;) {
+        while (!mhz19_disable_abc()) {
+            ESP_LOGW("main", "Sensor is not ready yet, try again later");
+            usleep(1000000);
+        }
+        for (int co2, temp; mhz19_read_all(&co2, &temp); usleep(1000000)) {
+            _co2_ppm = co2;
+            _temperature = temp;
+        }
+    }
+}
+
+void app_main() {
+    static display_t DISPLAY;
+    ESP_LOGI("main", "Initializing UART0 ...");
+    uart0_init();
+    ESP_LOGI("main", "Initializing SPI display module ...");
+    display_init(&DISPLAY);
+    ESP_LOGI("main", "Initializing LVGL ...");
+    display_init_lvgl(&DISPLAY);
+    ESP_LOGI("main", "Components initialized successfully.");
+    xTaskCreate(gui_task, "Gui", 8192, NULL, 0, NULL);
+    xTaskCreate(sensor_task, "Sensor", 2048, NULL, 5, NULL);
 }

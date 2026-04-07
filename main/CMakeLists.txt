@@ -1,5 +1,8 @@
 set(SOURCES
-    main.c)
+    main.c
+    display.c
+    ssd1351.c
+    unscii_16_full.c)
 
 idf_component_register(
     SRCS            ${SOURCES}
